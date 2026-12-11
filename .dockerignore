@@ -5,3 +5,6 @@ deploy
 scripts
 README.md
 Taskfile.yml
+web
+tmp
+node_modules

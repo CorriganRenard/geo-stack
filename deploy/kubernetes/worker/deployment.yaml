@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  labels:
+    app: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      securityContext:
+        fsGroup: 65532
+      containers:
+        - name: worker
+          image: geo-stack-worker:dev
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef:
+                name: api-config
+            - secretRef:
+                name: s3-api
+            - secretRef:
+                name: api-db
+          env:
+            - name: SCRATCH_DIR
+              value: /tmp
+            - name: POLL_INTERVAL
+              value: 2s
+            - name: CONVERT_TIMEOUT
+              value: 10m
+            - name: MAX_UPLOAD_BYTES
+              value: "268435456"
+            - name: MAX_ZOOM
+              value: "14"
+          volumeMounts:
+            - name: scratch
+              mountPath: /tmp
+          # Privilege escalation stays at the default so the converter can
+          # unshare a user and network namespace. Capabilities are dropped.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+      volumes:
+        - name: scratch
+          emptyDir:
+            sizeLimit: 2Gi

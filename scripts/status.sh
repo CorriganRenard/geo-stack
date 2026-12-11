@@ -8,6 +8,7 @@ echo "MinIO S3      http://127.0.0.1:9000"
 echo "MinIO console http://127.0.0.1:9001  (user from .env MINIO_ROOT_USER)"
 echo "API health    http://127.0.0.1:8090/healthz"
 echo "API ready     http://127.0.0.1:8090/readyz"
+echo "API layers    http://127.0.0.1:8090/api/layers"
 
 if curl -fsS --max-time 3 http://127.0.0.1:9000/minio/health/live >/dev/null; then
   echo "minio live: ok"

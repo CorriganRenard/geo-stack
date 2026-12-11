@@ -1,0 +1,99 @@
+html,
+body,
+#map {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: flex;
+  font: 14px/1.4 system-ui, sans-serif;
+  color: #1a1a1a;
+}
+
+#panel {
+  box-sizing: border-box;
+  width: 280px;
+  flex: none;
+  padding: 12px;
+  border-right: 1px solid #ccc;
+  overflow: auto;
+  background: #fff;
+}
+
+#panel h1,
+#panel h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+#panel h2 {
+  margin-top: 16px;
+}
+
+#panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#panel button.layer,
+#upload-form button {
+  font: inherit;
+  cursor: pointer;
+}
+
+#panel button.layer {
+  display: block;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  text-align: left;
+  background: #fff;
+  border: 1px solid #ccc;
+}
+
+#panel button.layer[aria-pressed="true"] {
+  border-color: #1f4b99;
+}
+
+#upload-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+#upload-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.hint,
+#jobs {
+  color: #555;
+  font-size: 12px;
+}
+
+#jobs li {
+  margin: 0 0 4px;
+}
+
+#status {
+  margin: 12px 0 0;
+}
+
+#status:empty {
+  display: none;
+}
+
+#status[data-error="true"] {
+  color: #8a1f1f;
+}
+
+#map {
+  flex: 1;
+  min-width: 0;
+}

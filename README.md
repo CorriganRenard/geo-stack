@@ -1,65 +1,62 @@
-# geo-stack
+# Geo processor
 
-Cloud-native geospatial stack. Raw uploads are normalized once into range-readable objects. Browsers draw them. Nothing in this cluster renders a tile on request.
+Proof of concept for a geospatial processor. A raw upload is converted once into a range-readable object, stored in object storage, and drawn in the browser. The cluster stores and serves bytes. It does not render a tile on each pan or zoom.
 
-This repo runs that storage plane on a local [k3d](https://k3d.io/) cluster with MinIO standing in for S3.
+## What this proves
 
-## What runs
+1. The browser asks the API for a presigned PUT and writes the raw file to MinIO (`uploads/{job_id}/{filename}`).
+2. A worker claims the Postgres job, runs GDAL and Tippecanoe with no network, and writes the result under `published/{layer_id}/1/`.
+3. The map asks for a presigned GET and draws that object with HTTP range reads.
 
-| Piece | Where |
-| --- | --- |
-| Kubernetes | k3d cluster `geo-stack` (one k3s server) |
-| Object storage | MinIO in namespace `geo-stack` (Chainguard image; Docker Hub and Quay no longer allow anonymous pulls) |
-| `uploads` | Private bucket for raw files |
-| `published` | Private bucket for normalized artifacts |
-| API | Go process that checks both buckets (`/healthz`, `/readyz`) |
+A vector file becomes `layer.pmtiles` (draw) and `layer.parquet` (full attributes). A GeoTIFF becomes `layer.tif`, a Cloud Optimized GeoTIFF. Display output is EPSG:3857. A Shapefile or GeoTIFF with no CRS fails the job.
 
-Host ports:
+Accepted inputs: GeoJSON, zipped Shapefile, GeoPackage, GPX, KML, KMZ, CSV with longitude and latitude columns, and GeoTIFF.
 
-- MinIO S3 API: `http://127.0.0.1:9000`
-- MinIO console: `http://127.0.0.1:9001`
-- API: `http://127.0.0.1:8090` (host port 8090; the Service port inside the cluster is 8080)
+## Run the proof
 
-Buckets stay private. Browser reads will use presigned URLs for layers that can tolerate a leaked link until it expires, and a Go range proxy for layers that must die with the session.
-
-This MinIO release returns 501 for `PutBucketCors`. The server is started with `MINIO_API_CORS_ALLOW_ORIGIN=*` so browser preflight from the Vite dev server succeeds, including `Range` reads. `deploy/kubernetes/minio/cors-*.xml` is the per-bucket policy to apply on an S3 API that implements bucket CORS: `published` allows `GET` and `HEAD`; `uploads` also allows `PUT` and `POST`; both expose `ETag`, `Content-Range`, `Accept-Ranges`, and `Content-Length`.
-
-Published keys are immutable: `published/{layer_id}/{version}/…`. Display artifacts are EPSG:3857. Each vector layer will keep a PMTiles archive for drawing and a GeoParquet sidecar for identify and export.
-
-## Requirements
-
-Docker, k3d, kubectl, Go 1.25, and [Task](https://taskfile.dev/).
-
-## Start and stop
+Requirements: Docker, k3d, kubectl, Go 1.25, Node, and [Task](https://taskfile.dev/).
 
 ```bash
 task up
-task status
-task down
+task web
 ```
 
-`task up` copies `.env.example` to `.env` the first time. Those values are the root login and the API access key for this cluster only. `task down` deletes the cluster volume with the buckets.
+`task web` serves the map at `http://127.0.0.1:5173`. In another terminal, once `task status` shows the API and worker ready:
 
-Rebuild the API after a code change:
+```bash
+task prove
+```
+
+`task prove` uploads `examples/blocks.geojson` through the API and waits until the worker publishes it. Choose **blocks** in the panel. The same form accepts any supported file.
+
+`task up` copies `.env.example` to `.env` on first run. Those values are the local MinIO and API credentials. `task down` deletes the cluster and the bucket data.
+
+## What is running
+
+| Piece | Role |
+| --- | --- |
+| k3d cluster `geo-stack` | One k3s server |
+| MinIO | Private `uploads` and `published` buckets, S3 on `http://127.0.0.1:9000` |
+| Postgres 16 | Jobs and published layers |
+| API | Presign, job list, layer list, on `http://127.0.0.1:8090` |
+| Worker | Claims a job and converts it. Image is local (`imagePullPolicy: Never`) |
+| Map | Vite + OpenLayers on the host, proxying `/api` to the API |
+
+The MinIO console is `http://127.0.0.1:9001`. This MinIO build returns 501 for `PutBucketCors`, so the server is started with `MINIO_API_CORS_ALLOW_ORIGIN=*` and range reads from the dev server succeed.
+
+Rebuild after a code change:
 
 ```bash
 task api:load
+task worker:load
 ```
 
-The API image is built locally and imported into k3d (`imagePullPolicy: Never`). It is not pulled from a registry.
+The cluster, catalog, and conversion pipeline are described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Layout
+## Left for later
 
-```
-cmd/api/                 health checks against MinIO
-internal/config/         environment
-internal/storage/        MinIO client
-deploy/k3d/cluster.yaml  cluster and host ports
-deploy/kubernetes/       namespace, MinIO, init job, API
-```
+Sign-in, a range proxy for layers that must not use a presigned URL, and identify or export against the GeoParquet sidecar.
 
-The init job creates the two buckets, sets CORS, and attaches an access policy to the API user. The API does not use the MinIO root account.
+## License
 
-## Not in this slice
-
-Vite, MapLibre, the conversion worker (GDAL / Tippecanoe), auth, and presigned URL routes. Phase 1 of the map is a static PMTiles object in `published` drawn by MapLibre through range requests. The conversion worker is a separate image, not a goroutine in the API.
+[MIT](LICENSE)

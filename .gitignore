@@ -5,6 +5,7 @@
 bin/
 dist/
 tmp/
+node_modules/
 
 .kube/
 *.local

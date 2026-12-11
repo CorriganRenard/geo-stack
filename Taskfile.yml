@@ -2,7 +2,7 @@ version: "3"
 
 tasks:
   up:
-    desc: Start k3d, MinIO (uploads + published), and the API
+    desc: Start k3d, MinIO, Postgres, the API, and the conversion worker
     cmds:
       - bash scripts/up.sh
 
@@ -23,7 +23,25 @@ tasks:
       - kubectl -n geo-stack delete pod -l app=api --ignore-not-found
       - kubectl -n geo-stack rollout status deployment/api --timeout=180s
 
+  worker:load:
+    desc: Rebuild the worker image and import it into k3d
+    cmds:
+      - bash scripts/worker-load.sh
+      - kubectl -n geo-stack delete pod -l app=worker --ignore-not-found
+      - kubectl -n geo-stack rollout status deployment/worker --timeout=180s
+
   test:
     desc: Run Go tests
     cmds:
       - go test ./...
+
+  web:
+    desc: Start the OpenLayers dev server
+    dir: web
+    cmds:
+      - npm run dev
+
+  prove:
+    desc: Upload examples/blocks.geojson and wait for the worker to publish it
+    cmds:
+      - bash scripts/prove.sh

@@ -26,3 +26,8 @@ options:
       - arg: --disable=traefik
         nodeFilters:
           - server:*
+      # The host disk is past kubelet's default 10% free threshold, which taints
+      # the node and blocks every pod. This dev cluster only needs a hard floor.
+      - arg: "--kubelet-arg=eviction-hard=nodefs.available<1%,imagefs.available<1%"
+        nodeFilters:
+          - server:*

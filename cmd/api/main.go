@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -10,6 +9,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cory/geo-stack/internal/api"
+	"github.com/cory/geo-stack/internal/catalog"
 	"github.com/cory/geo-stack/internal/config"
 	"github.com/cory/geo-stack/internal/storage"
 )
@@ -19,14 +20,26 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	store, err := storage.New(cfg)
+	objects, err := storage.New(cfg)
 	if err != nil {
 		log.Fatal(err)
 	}
 
+	startCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	db, err := connectCatalog(startCtx, cfg.DatabaseURL)
+	cancel()
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
 	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           newMux(store),
+		Addr: cfg.Addr,
+		Handler: (&api.Server{
+			Objects:    objects,
+			Store:      db,
+			PresignTTL: cfg.PresignTTL,
+		}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -48,32 +61,24 @@ func main() {
 	}
 }
 
-func newMux(store *storage.Client) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok\n"))
-	})
-	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-		defer cancel()
-		status, err := store.BucketStatus(ctx)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusServiceUnavailable)
-			return
-		}
-		ready := true
-		for _, exists := range status {
-			if !exists {
-				ready = false
+func connectCatalog(ctx context.Context, databaseURL string) (*catalog.Catalog, error) {
+	var last error
+	for {
+		db, err := catalog.Open(ctx, databaseURL)
+		if err == nil {
+			if err = db.Migrate(ctx); err == nil {
+				return db, nil
 			}
+			db.Close()
 		}
-		w.Header().Set("Content-Type", "application/json")
-		if !ready {
-			w.WriteHeader(http.StatusServiceUnavailable)
+		last = err
+		select {
+		case <-ctx.Done():
+			if last != nil {
+				return nil, last
+			}
+			return nil, ctx.Err()
+		case <-time.After(time.Second):
 		}
-		_ = json.NewEncoder(w).Encode(status)
-	})
-	return mux
+	}
 }

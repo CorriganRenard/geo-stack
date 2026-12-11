@@ -26,6 +26,8 @@ spec:
                 name: api-config
             - secretRef:
                 name: s3-api
+            - secretRef:
+                name: api-db
           env:
             - name: API_ADDR
               value: :8080
@@ -47,6 +49,6 @@ spec:
           resources:
             requests:
               cpu: 50m
-              memory: 32Mi
+              memory: 64Mi
             limits:
-              memory: 128Mi
+              memory: 256Mi
