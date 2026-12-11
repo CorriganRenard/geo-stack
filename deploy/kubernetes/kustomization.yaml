@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: geo-stack
+resources:
+  - namespace.yaml
+  - minio/pvc.yaml
+  - minio/deployment.yaml
+  - minio/service.yaml
+  - minio/init-job.yaml
+  - api/deployment.yaml
+  - api/service.yaml
+configMapGenerator:
+  - name: minio-init-config
+    files:
+      - api-policy.json=minio/policy-api.json
+  - name: api-config
+    literals:
+      - S3_ENDPOINT=minio.geo-stack.svc.cluster.local:9000
+      - S3_USE_SSL=false
+      - S3_REGION=us-east-1
+      - S3_BUCKET_UPLOADS=uploads
+      - S3_BUCKET_PUBLISHED=published

@@ -1,0 +1,7 @@
+.git
+.env
+.env.*
+deploy
+scripts
+README.md
+Taskfile.yml

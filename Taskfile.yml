@@ -1,0 +1,29 @@
+version: "3"
+
+tasks:
+  up:
+    desc: Start k3d, MinIO (uploads + published), and the API
+    cmds:
+      - bash scripts/up.sh
+
+  down:
+    desc: Delete the k3d cluster and its volume
+    cmds:
+      - bash scripts/down.sh
+
+  status:
+    desc: Show workloads and local endpoints
+    cmds:
+      - bash scripts/status.sh
+
+  api:load:
+    desc: Rebuild the API image and import it into k3d
+    cmds:
+      - bash scripts/api-load.sh
+      - kubectl -n geo-stack delete pod -l app=api --ignore-not-found
+      - kubectl -n geo-stack rollout status deployment/api --timeout=180s
+
+  test:
+    desc: Run Go tests
+    cmds:
+      - go test ./...

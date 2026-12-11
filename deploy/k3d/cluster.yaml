@@ -1,0 +1,28 @@
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: geo-stack
+servers: 1
+agents: 0
+ports:
+  # Bind on the k3s node. ServiceLB opens these ports there, and k3d
+  # publishes them on the host. The loadbalancer container does not run ServiceLB.
+  - port: 9000:9000
+    nodeFilters:
+      - server:0
+  - port: 9001:9001
+    nodeFilters:
+      - server:0
+  # Host 8080 is a common conflict. The Service still listens on 8080 inside the cluster.
+  - port: 8090:8080
+    nodeFilters:
+      - server:0
+options:
+  k3d:
+    wait: true
+    timeout: 180s
+  k3s:
+    extraArgs:
+      - arg: --disable=traefik
+        nodeFilters:
+          - server:*

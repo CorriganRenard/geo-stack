@@ -1,0 +1,85 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-init
+spec:
+  backoffLimit: 8
+  template:
+    metadata:
+      labels:
+        app: minio-init
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: mc
+          # latest-dev includes a shell so the bootstrap script can run.
+          # The production mc image's entrypoint is mc and has no shell.
+          image: cgr.dev/chainguard/minio-client@sha256:0b0ef71274e98b46242ba906e791ef63a8e34e7f563f1bfaf41a8fa6d1da12a1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: HOME
+              value: /tmp
+            - name: MC_CONFIG_DIR
+              value: /tmp/mc
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: minio-root
+                  key: MINIO_ROOT_USER
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: minio-root
+                  key: MINIO_ROOT_PASSWORD
+            - name: S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: s3-api
+                  key: S3_ACCESS_KEY
+            - name: S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: s3-api
+                  key: S3_SECRET_KEY
+          volumeMounts:
+            - name: config
+              mountPath: /etc/minio-config
+              readOnly: true
+            - name: mc-home
+              mountPath: /tmp
+          command: ["/bin/sh", "-ceu"]
+          args:
+            - |
+              mkdir -p "$MC_CONFIG_DIR"
+              echo "waiting for minio"
+              i=0
+              until mc alias set local http://minio.geo-stack.svc.cluster.local:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"; do
+                i=$((i + 1))
+                if [ "$i" -gt 60 ]; then
+                  echo "minio did not accept credentials" >&2
+                  exit 1
+                fi
+                sleep 2
+              done
+              mc mb --ignore-existing local/uploads
+              mc mb --ignore-existing local/published
+              mc anonymous set none local/uploads
+              mc anonymous set none local/published
+              # PutBucketCors returns 501 on this MinIO release. CORS for the
+              # dev cluster is MINIO_API_CORS_ALLOW_ORIGIN on the server.
+              # cors-uploads.xml and cors-published.xml are the bucket rules
+              # to apply on an S3 API that implements PutBucketCors.
+              mc admin user remove local "$S3_ACCESS_KEY" >/dev/null 2>&1 || true
+              mc admin user add local "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
+              if ! mc admin policy info local geostack-api >/dev/null 2>&1; then
+                mc admin policy create local geostack-api /etc/minio-config/api-policy.json
+              fi
+              mc admin policy detach local geostack-api --user "$S3_ACCESS_KEY" >/dev/null 2>&1 || true
+              mc admin policy attach local geostack-api --user "$S3_ACCESS_KEY"
+              echo "minio init complete"
+      volumes:
+        - name: config
+          configMap:
+            name: minio-init-config
+        - name: mc-home
+          emptyDir: {}
